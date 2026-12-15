@@ -2888,7 +2888,50 @@ export default {
           }
         }
         _this.treshold_viables = max_puntuacio;
-        avaluacio_trens.sort((a, b) => b.puntuacio - a.puntuacio);
+        //avaluacio_trens.sort((a, b) => b.puntuacio - a.puntuacio); ABANS EL DESEMPAT ES FEIA AIXÍ
+        const valorsProtectors = _this.user.corrent_objectiu.qualitat;
+        const indicadorsSeleccionats = Object.keys(_this.ind_seleccionats)
+            .filter(id => _this.ind_seleccionats[id]);
+
+        const trensPerPuntuacio = new Map();
+
+        for (const tren of avaluacio_trens) {
+            if (!trensPerPuntuacio.has(tren.puntuacio)) {
+                trensPerPuntuacio.set(tren.puntuacio, []);
+            }
+            trensPerPuntuacio.get(tren.puntuacio).push(tren);
+        }
+
+        const desempatPerTren = new Map();
+
+        for (const trens of trensPerPuntuacio.values()) {
+            if (trens.length < 2) continue;
+
+            // Dins de cada empat, comparem els mateixos indicadors per a tots els trens.
+            const comparables = indicadorsSeleccionats.filter(id => {
+                const vp = valorsProtectors[id];
+                return Number.isFinite(vp) && vp > 0 && trens.every(tren => {
+                    const concentracio = tren.concentracio.max.qualitat[id];
+                    return Number.isFinite(concentracio) && concentracio >= 0;
+                });
+            });
+
+            if (comparables.length === 0) continue;
+
+            for (const tren of trens) {
+                const qualitat = tren.concentracio.max.qualitat;
+                const suma = comparables.reduce(
+                    (total, id) => total + qualitat[id] / valorsProtectors[id],
+                    0
+                );
+                desempatPerTren.set(tren, suma / comparables.length);
+            }
+        }
+
+        avaluacio_trens.sort((a, b) =>
+            (b.puntuacio - a.puntuacio) ||
+            ((desempatPerTren.get(b) ?? 0) - (desempatPerTren.get(a) ?? 0))
+        );
         _this.ranquing_trens = avaluacio_trens;
       }
       else{
